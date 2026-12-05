@@ -1,0 +1,6 @@
+{
+  "name": "CivicSense",
+  "description": "Accessible, bilingual civic complaint reporting and municipal triage platform.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
