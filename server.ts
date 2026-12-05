@@ -3,82 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import { pool } from './src/db/index.ts';
-import { getUploadedImageRecord } from './src/db/repository.ts';
-import { createApiRouter } from './server/routes.ts';
-
-function isAllowedOrigin(origin: string, req: express.Request): boolean {
-  const configured = (process.env.ALLOWED_ORIGINS || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (process.env.APP_URL?.trim()) {
-    configured.push(process.env.APP_URL.trim().replace(/\/+$/, ''));
-  }
-
-  const normalizedOrigin = origin.replace(/\/+$/, '');
-  if (configured.includes(normalizedOrigin)) {
-    return true;
-  }
-
-  // Allow matching the server's own host (e.g., Cloud Run or custom domain)
-  const host = (req.headers['x-forwarded-host'] as string) || req.get('host');
-  if (host) {
-    try {
-      const parsed = new URL(origin);
-      if (parsed.host === host) return true;
-    } catch {
-      return false;
-    }
-  }
-  return false;
-}
+import { createExpressApp } from './server/app.ts';
 
 async function startServer() {
-  const app = express();
-  app.set('trust proxy', 1);
-  app.use(express.json({ limit: '8mb' }));
-
-  // Origin-validated CORS for separated frontend/backend hosting (no wildcard on auth routes)
-  app.use((req, res, next) => {
-    const origin = req.headers.origin;
-    if (typeof origin === 'string' && isAllowedOrigin(origin, req)) {
-      res.setHeader('Access-Control-Allow-Origin', origin);
-      res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    }
-    if (req.method === 'OPTIONS') {
-      res.status(204).end();
-      return;
-    }
-    next();
-  });
-
-  // Serve verified uploaded images directly from Cloud SQL PostgreSQL storage
-  app.get('/uploads/:filename', async (req, res) => {
-    const { filename } = req.params;
-    if (!/^[a-f0-9-]+\.(jpg|png|webp)$/.test(filename)) {
-      res.status(404).end();
-      return;
-    }
-    try {
-      const record = await getUploadedImageRecord(filename);
-      if (!record) {
-        res.status(404).end();
-        return;
-      }
-      const buffer = Buffer.from(record.dataBase64, 'base64');
-      res.setHeader('Content-Type', record.mimeType);
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      res.send(buffer);
-    } catch (err) {
-      console.error('Failed to serve uploaded image:', err);
-      res.status(500).end();
-    }
-  });
-
-  app.use('/api', createApiRouter());
+  const app = createExpressApp();
 
   const distDir = path.resolve(process.cwd(), 'dist');
   const distIndex = path.resolve(distDir, 'index.html');
